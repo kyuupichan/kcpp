@@ -145,30 +145,35 @@ In addition the following are complete:
 
 - preprocessed output
 - a full diagnostic framework.  This includes changing diagnostic severities from the
-  command line, Colourized output to a Unicode terminal, and translations (none
+  command line, colourized output to a Unicode terminal, and translations (none
   provided!).  The framework could be hooked up to an IDE.
 - diagnostics can display the macro expansion stack with precise caret locations and range
-  highlights, with proper handling of multibyte characters, tabstops and CJK terminal
-  character widths
+  highlights, with proper handling of multibyte characters, tabstops, unprintable
+  characters, and CJK character widths on the terminal
 
-For C23 preprocessing, C++-specific features are disabled (alternative operators, raw
-string literals, ``<=>``, ``.*`` and ``->*`` tokens, ``__has_cpp_attribute`` and
-user-defined suffixes).  The following C23 features are missing simply because I
-implemented C++23 first.  They are all easy, apart from ``#embed`` which is quite a new
-concept (and in C++26) which will need some thought on its implementation:
+When preprocessing C23, C++-specific features that conflict with the C specification or
+have no meaning in C (such as alternative operators, the ``<=>``, ``.*`` and ``->*``
+tokens and and user-defined suffixes) are disabled.  However, meaningful features that
+cannot (excepting contrived cases) affect a strictly conforming program but that are
+useful (and indeed likely to be standardized in the future) are silently accepted.
+Examples include raw string literals, delimited escaped sequences such as ``'\o{12}'``,
+and named universal characters like ``\N{THAI LETTER KA}``.  In strict mode these features
+are disabled entirely but can be re-enabled with a ``--features`` command line option.  In
+non-strict mode they can be disabled individually, also with the ``--features`` command
+line option.
 
-- bit-precise integer suffixes
-- decimal floating-point suffixes
-- slightly different charcter literal semantics
-- different predefined macros
-- ``__has_c_attribute``
-- ``#embed``, ``__has_embed``, etc.
+C23 adds three characters to the basic character set.  This does not happen when
+preprocessing C++23 but can be requested with ``--features``.
+
 
 Future
 ======
 
-- the multiple-include optimization is not yet implemented
-- some GCC and Clang extensions should be supported
+- the C23 (and C++26) ``#embed`` directive and ``__has_embed`` expression are not
+  implemented and will require a bit of thought
+- the multiple-include optimization is not implemented
+- some GCC and Clang extensions should be supported, but only with careful consideration
+  as to how widespread use is, their usefulness, and how well-defined their semantics are
 - features like ``Makefile`` output are worth considering going forwards.
 - pprecompiled headers are possibly an idea.  An implementation would probably share a lot
   with modules.  Python is a good place to experiment before attempting an implementation
