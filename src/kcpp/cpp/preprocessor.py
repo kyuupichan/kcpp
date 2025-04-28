@@ -88,6 +88,8 @@ class Features:
     named_universal_characters: bool
     # If \x{}, \o{} in character and string literals, and \u{} in UCNs, are accepted
     delimited_escape_sequences: bool
+    # If raw strings R"()" are accepted
+    raw_strings: bool
 
     @classmethod
     def default(cls, language, strict):
@@ -98,6 +100,7 @@ class Features:
                 extended_basic_charset=year >= 2023,
                 named_universal_characters=not strict,
                 delimited_escape_sequences=not strict,
+                raw_strings=not strict,
             )
         else:
             return Features(
@@ -105,6 +108,7 @@ class Features:
                 extended_basic_charset=year >= 2026,
                 named_universal_characters=True,
                 delimited_escape_sequences=True,
+                raw_strings=True,
             )
 
 
@@ -414,6 +418,17 @@ class Preprocessor:
         for spelling, encoding in encoding_prefixes.items():
             self.get_identifier(spelling).set_encoding(encoding)
 
+        if self.features.raw_strings:
+            encoding_prefixes = {
+                b'R': Encoding.RAW,
+                b'LR': Encoding.WIDE_RAW,
+                b'u8R': Encoding.UTF_8_RAW,
+                b'uR': Encoding.UTF_16_RAW,
+                b'UR': Encoding.UTF_32_RAW,
+            }
+            for spelling, encoding in encoding_prefixes.items():
+                self.get_identifier(spelling).set_encoding(encoding)
+
         # The variadic macro identifiers
         for spelling in (b'__VA_ARGS__', b'__VA_OPT__'):
             self.get_identifier(spelling).set_va_identifier()
@@ -448,22 +463,11 @@ class Preprocessor:
             for spelling, token_kind in alt_tokens.items():
                 self.get_identifier(spelling).set_alt_token(token_kind)
 
-            # Raw strings
-            encoding_prefixes = {
-                b'R': Encoding.RAW,
-                b'LR': Encoding.WIDE_RAW,
-                b'u8R': Encoding.UTF_8_RAW,
-                b'uR': Encoding.UTF_16_RAW,
-                b'UR': Encoding.UTF_32_RAW,
-            }
-            for spelling, encoding in encoding_prefixes.items():
-                self.get_identifier(spelling).set_encoding(encoding)
-
             # Module keywords.  "export" is overloaded as a standard keyword too....
             self.get_identifier(b'export').set_module_keyword(TokenKind.kw_export_keyword)
             self.get_identifier(b'import').set_module_keyword(TokenKind.kw_import_keyword)
             self.get_identifier(b'module').set_module_keyword(TokenKind.kw_module_keyword)
-            self.get_identifier(b'__has_cpp_attribute').macro = BuiltinKind.has_cpp_attribute
+            self.get_identifier(b'__has_cpp_attribute').macro = BuiltinKind.has_attribute
             self.attributes_by_scope = {
                 b'': {
                     b'assume': '202207L',
@@ -477,7 +481,20 @@ class Preprocessor:
                     b'noreturn': '200809L',
                     b'unlikely': '201803L'
                 }
-        }
+            }
+        else:
+            self.get_identifier(b'__has_c_attribute').macro = BuiltinKind.has_attribute
+            self.attributes_by_scope = {
+                b'': {
+                    b'deprecated': '202311L',
+                    b'fallthrough': '202311L',
+                    b'maybe_unused': '202311L',
+                    b'nodiscard': '202311L',
+                    b'noreturn': '202311L',
+                    b'reproducible': '202311L',
+                    b'unsequenced': '202311L',
+                }
+            }
 
         return not self.diag_manager.should_halt_compilation()
 

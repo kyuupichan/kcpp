@@ -53,12 +53,11 @@ class BuiltinKind(IntEnum):
     # Pseudo function-like macros.  The do not necessarily collect arguments like a
     # function-like macro.  However they are considered defined, and must not be used in
     # contexts other than #if and #elif.
-    has_c_attribute = auto()     # __has_c_attribute
-    has_cpp_attribute = auto()   # __has_cpp_attribute
+    has_attribute = auto()       # __has_c_attribute and __has_cpp_attribute
     has_embed = auto()           # __has_embed
     has_include = auto()         # __has_include
 
-    first_has_attribute = has_c_attribute
+    first_has_feature = has_attribute
 
     def is_predefined(self):
         return False
@@ -67,7 +66,7 @@ class BuiltinKind(IntEnum):
         return True
 
     def is_has_feature(self):
-        return self.value >= self.first_has_attribute
+        return self.value >= self.first_has_feature
 
 
 @dataclass(slots=True)

@@ -243,7 +243,7 @@ class ExprParser:
         '''Return the method that is responsible for parsing the part between parentheses.'''
         if kind is BuiltinKind.has_include:
             return self.parse_has_include_body
-        elif kind is BuiltinKind.has_cpp_attribute:
+        elif kind is BuiltinKind.has_attribute:
             return self.parse_has_attribute_body
         else:
             assert False
@@ -263,7 +263,7 @@ class ExprParser:
         '''Parse the parenthesized part of __has_cpp_attribute().  Return the spelling of the
         result, or None on error.'''
         # C and C++ require an attribute-token, which is either identifer or
-        # identifier::identifier.
+        # identifier::identifier.  (C23: 6.10.2.9,  C++23: 15.2.5 [cpp.cond])
         scope_name = self.expect_identifier(state)
         if not scope_name:
             return None
@@ -279,6 +279,9 @@ class ExprParser:
         else:
             attrib_spelling = scope_spelling
             scope_spelling = b''
+        if (len(attrib_spelling) > 4 and attrib_spelling.startswith(b'__')
+                and attrib_spelling.endswith(b'__')):
+            attrib_spelling = attrib_spelling[2:-2]
         return self.pp.has_attribute_spelling(scope_spelling, attrib_spelling)
 
     def parse_has_include_body(self, state, is_evaluated):
