@@ -255,6 +255,10 @@ class IdentifierInfo:
         assert self.special & SpecialKind.ENCODING_PREFIX
         return Encoding(self.special >> 6)
 
+    def keyword_kind(self):
+        assert self.special & SpecialKind.KEYWORD
+        return TokenKind(self.special >> 6)
+
     def set_alt_token(self, token_kind):
         self.special = (token_kind << 6) + SpecialKind.ALT_TOKEN
 

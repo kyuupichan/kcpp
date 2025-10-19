@@ -57,7 +57,7 @@ class BufferState:
 @dataclass(slots=True)
 class Language:
     kind: str         # Should be 'C' or 'C++'
-    year: int
+    year: int         # 4-digit year, e.g., 2011
 
     def is_cxx(self):
         return self.kind == 'C++'
