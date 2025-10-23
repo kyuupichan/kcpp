@@ -79,28 +79,97 @@ class Parser:
 
     def __init__(self, pp):
         self.pp = pp
+        self.in_attribute_token = False
 
+    # translation-unit:
+    #   declaration-seq [opt]
     def parse_translation_unit(self):
-        pp = self.pp
-        write = pp.stdout.write
+        '''Parse a translation unit.'''
+        write = self.pp.stdout.write
         write('Reading translation unit tokens...\n')
-        get_token = self.get_token
-        while True:
-            token = get_token()
-            if token.kind == TokenKind.EOF:
-                break
-            spelling = pp.token_spelling(token).decode()
-            write(f'{spelling} ({token.kind.name})\n')
-
+        self.parse_declaration_seq_opt()
         write('Done\n')
 
+    def parse_declaration_seq_opt(self):
+        while self.parse_declaration():
+            pass
+
+    def parse_declaration(self):
+        return self.parse_simple_declaration()
+
+    # simple-declaration:
+    #    decl-specifier-seq init-declarator-list[opt] ;
+    #
+    # decl-specifier-seq:
+    #    decl-specifier decl-specifier-seq
+    #
+    # decl-specifier:
+    #    storage-class-specifier
+    #    defining-type-specifier
+    #    function-specifier
+    #    friend
+    #    typedef
+    #    constexpr
+    #    consteval
+    #    constinit
+    #    inline
+    #
+    # storage-class-specifier:
+    #    static
+    #    thread_local
+    #    extern
+    #    mutable
+    #
+    # function-specifier:
+    #    virtual
+    #    explicit-specifier
+    # explicit-specifier:
+    #    explicit
+    # defining-type-specifier:
+    #    type-specifier
+    # type-specifier:
+    #    simple-type-specifier
+    #    cv-qualifier
+    # simple-type-specifier:
+    #    one of char, char8_t, char16_t, char32_t, wchar_t, bool, short, int, long, signed,
+    #           unsigned, float, double, void
+    # cv-qualifier:
+    #    one of const, volatile
+
+    def parse_simple_declaration(self):
+        token = self.get_token()
+        if token.kind == TokenKind.EOF:
+            return False
+
+        spelling = self.pp.token_spelling(token).decode()
+        if token.kind in {TokenKind.kw_char, TokenKind.kw_char8_t, TokenKind.kw_char16_t,
+                          TokenKind.kw_char32_t, TokenKind.kw_wchar_t, TokenKind.kw_bool,
+                          TokenKind.kw_short, TokenKind.kw_int, TokenKind.kw_long,
+                          TokenKind.kw_signed, TokenKind.kw_unsigned, TokenKind.kw_float,
+                          TokenKind.kw_double, TokenKind.kw_void, TokenKind.kw_const,
+                          TokenKind.kw_volatile}:
+            self.pp.stdout.write(f'{spelling} ({token.kind.name})\n')
+            return True
+        self.pp.stdout.write(f'unexpected token {spelling} ({token.kind.name})\n')
+        return True
+
     def get_token(self):
+        '''Return a token.  Handles lookahead and caching.  pp-tokens are converted into tokens:
+
+           - identifiers become keywords if appropriate
+           - pp-numbers, string literals and character literals are interpreted
+           - unterminated tokens are handled
+        '''
         token = self.pp.get_token()
-        # Convert pp-tokens to tokens
+
+        # Convert pp-tokens to tokens, in particular, identifiers to keywords
         if token.kind == TokenKind.IDENTIFIER:
-            ident = token.extra
-            if ident.special & SpecialKind.KEYWORD:
-                token.kind = ident.keyword_kind()
+            # Keyword conversion does not happen in attribute tokens
+            if not self.in_attribute_token:
+                ident = token.extra
+                if ident.special & SpecialKind.KEYWORD:
+                    token.kind = ident.keyword_kind()
+        # Handle NUMBER, CHARACTER_LITERAL, STRING_LITERAL
         return token
 
 
