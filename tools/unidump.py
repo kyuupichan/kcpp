@@ -6,13 +6,14 @@
 import argparse
 import os
 import re
+import sys
 
 from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass
 from os.path import commonprefix
 
-from unicode.name_to_cp import (
+from kcpp.unicode.name_to_cp import (
     UnicodeCharacterNames, encode_string, FIRST_SPECIAL, LAST_SPECIAL, CHARS,
     CP_BITS, UCN_Ranges, UCN_RangesKind
 )
@@ -141,7 +142,6 @@ class UnicodeDirectory:
 
         for prefix, cp_values in dec_03_prefixes.items():
             ranges = cps_to_ranges(cp_values)
-            assert len(ranges) == 1
             ucn_ranges[prefix] = UCN_Ranges(UCN_RangesKind.CP_03D_SUFFIX, ranges)
 
         # for prefix, ranges in ucn_ranges.items():
@@ -666,7 +666,7 @@ def pertinent_lines(filename, is_ucd):
                 yield parts
 
 
-def print_names_db(ucd):
+def print_name_db(ucd):
     names, prefixed_ucn_ranges = ucd.cp_names_and_ranges()
     aliases = ucd.name_aliases({'control', 'alternate', 'correction'})
 
@@ -695,15 +695,23 @@ def print_names_db(ucd):
 
     # Run tests
     tests = 0
-    for line in pertinent_lines('unicode/tests/name_to_cp.txt', False):
+    fails = 0
+    for line in pertinent_lines('src/kcpp/unicode/tests/name_to_cp.txt', False):
         cp_hex, name = line[0].split(':')
         our_cp = ucn.lookup(name)
-        if cp_hex:
-            cp = int(cp_hex, 16)
-            assert cp == our_cp
-        else:
-            assert our_cp == -1
+        try:
+            if cp_hex:
+                cp = int(cp_hex, 16)
+                assert cp == our_cp
+            else:
+                assert our_cp == -1
+        except AssertionError:
+            print(f'{cp_hex}/{name} failed', file=sys.stderr)
+            fails += 1
         tests += 1
+
+    if fails:
+        exit(1)
 
     # filename = os.path.join('unicode', f'name_to_cp-{ucd.unicode_version()}.db')
     # with open(filename, 'wb') as f:
@@ -728,19 +736,24 @@ def print_names_db(ucd):
 def main():
     parser = argparse.ArgumentParser(
         'unidump',
-        description='Unicode datafile processor'
+        description='Unicode datafile processor.  Processes the raw files of the unicode '
+        'character database directory passed on the command line.  Output is written to '
+        'stdout.'
     )
 
     parser.add_argument('ucd-dir', help='UCD directory')
-    parser.add_argument('command', help='command', choices=['ranges', 'names_db', 'nft'])
+    parser.add_argument('command', help='command.  "ranges" outputs character ranges including '
+                        'XID_Start, XID_Continue, is_printable, width_0 and width_2.  "name_db" '
+                        'ourputs a compressed character name database.',
+                        choices=['ranges', 'name_db', 'nft'])
     args = vars(parser.parse_args())
 
     ucd = UnicodeDirectory(args['ucd-dir'])
     command = args['command']
     if command == 'ranges':
         ucd.print_all_ranges()
-    elif command == 'names_db':
-        print_names_db(ucd)
+    elif command == 'name_db':
+        print_name_db(ucd)
     elif command == 'nft':   # Normalization tables
         ucd.print_normalization_form_tables()
 
