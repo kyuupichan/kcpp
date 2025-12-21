@@ -1,5 +1,8 @@
 #
-# Automatically generated from Unicode 17.0.0 data files.
+# Automatically generated from Unicode 17.0.0 data files with:
+#
+#    python3 tools/unidump.py <UCD-dir> char_ranges
+#
 # Do not edit!
 #
 

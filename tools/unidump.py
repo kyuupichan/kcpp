@@ -290,9 +290,12 @@ class UnicodeDirectory:
         print(')')
 
     def print_header(self, comment_lines=[]):
+        argv = sys.argv.copy()
+        argv[1] = '<UCD-dir>'
         print('#')
-        print(f'# Automatically generated from Unicode {self.unicode_version()} data files.')
-        print('# Do not edit!')
+        print(f'# Automatically generated from Unicode {self.unicode_version()} data files with:')
+        print(f'#\n#    python3', ' '.join(argv))
+        print(f'#\n# Do not edit!')
         if comment_lines:
             print('#')
             for line in comment_lines:
@@ -745,16 +748,16 @@ def main():
     parser.add_argument('command', help='command.  "ranges" outputs character ranges including '
                         'XID_Start, XID_Continue, is_printable, width_0 and width_2.  "name_db" '
                         'ourputs a compressed character name database.',
-                        choices=['ranges', 'name_db', 'nft'])
+                        choices=['char_ranges', 'name_db', 'nf_tables'])
     args = vars(parser.parse_args())
 
     ucd = UnicodeDirectory(args['ucd-dir'])
     command = args['command']
-    if command == 'ranges':
+    if command == 'char_ranges':
         ucd.print_all_ranges()
     elif command == 'name_db':
         print_name_db(ucd)
-    elif command == 'nft':   # Normalization tables
+    elif command == 'nf_tables':   # Normalization form tables
         ucd.print_normalization_form_tables()
 
 
