@@ -15,14 +15,14 @@ from .char_ranges import (
     XID_Start_ranges, XID_Continue_ranges, is_printable_ranges,
     width_0_ranges, width_2_ranges,
 )
-from .nf_tables import canonical_decompositions, combining_class_ranges
+from .nf_tables import decompositions, combining_class_ranges
 
 
 __all__ = [
     'CodepointOutputKind', 'Charset', 'SIMPLE_ESCAPES', 'CONTROL_CHARACTER_LETTERS',
     'is_NFC', 'is_control_character', 'is_printable', 'is_XID_Start', 'is_XID_Continue',
     'printable_char', 'utf8_cp', 'REPLACEMENT_CHAR', 'terminal_charwidth', 'is_valid_codepoint',
-    'codepoint_to_hex', 'is_surrogate', 'to_NFD', 'to_NFC',
+    'codepoint_to_hex', 'is_surrogate', 'to_NFD', 'to_NFKD', 'to_NFC',
 ]
 
 
@@ -162,7 +162,7 @@ def combining_class(cp):
     return 0
 
 
-def hangul_syllable_full_decomposition(cp):
+def hangul_syllable_full_canonical_decomposition(cp):
     '''Fully decompose a Hungul Syllable.  Hence an LVT syllable is returned as an (L, V,
     T) triple, and an LV syllable as an (L, V) pair.
 
@@ -181,23 +181,25 @@ def hangul_syllable_full_decomposition(cp):
         return [L_part, V_part]
 
 
-def canonical_decomposition(cps):
-    '''Return the canonical decomposition an array of codepoints as a list.
-    cps is an iterable of codepoints.'''
-    cd = canonical_decompositions
+def decomposition(is_canonical, cps):
+    '''Return the canonical (is_canonical=True) or compatibility (is_canonical=False)
+    decomposition an array of codepoints as a list.  cps is an iterable of codepoints.
+    '''
+    cd = decompositions
 
     # Recursively decompose each character with a canonical decomposition
     result = []
     for cp in cps:
-        # Hangul Syllable Decomposition
+        # Hangul Syllable Decomposition.  Used for both decompositions.
         if 0xAC00 <= cp <= 0xD7A3:
-            result.extend(hangul_syllable_full_decomposition(cp))
+            result.extend(hangul_syllable_full_canonical_decomposition(cp))
         else:
             n = bisect_left(cd, cp, key=lambda x: x[0])
-            if n == len(cd) or cp != cd[n][0]:
+            # canonical decomposition does not accept compatibility decompositions
+            if n == len(cd) or cp != cd[n][0] or (is_canonical and cd[n][1]):
                 result.append(cp)
             else:
-                result.extend(canonical_decomposition(dcp for dcp in cd[n][1:]))
+                result.extend(decomposition(is_canonical, (dcp for dcp in cd[n][2:])))
 
     # https://www.unicode.org/versions/Unicode17.0.0/core-spec/chapter-3/#G49591
     #
@@ -235,7 +237,13 @@ def canonical_decomposition(cps):
 def to_NFD(text):
     '''Perform Canonical Decomposition - return text as a string that is in
     Unicode Normalization Form D.'''
-    return ''.join(chr(cp) for cp in canonical_decomposition(gen_codepoints(text)))
+    return ''.join(chr(cp) for cp in decomposition(True, gen_codepoints(text)))
+
+
+def to_NFKD(text):
+    '''Perform Compatibility Decomposition - return text as a string that is in
+    Unicode Normalization Form KD.'''
+    return ''.join(chr(cp) for cp in decomposition(False, gen_codepoints(text)))
 
 
 def to_NFC(text):

@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from kcpp.unicode import to_NFD
+from kcpp.unicode import to_NFD, to_NFKD
 
 
 files_dir = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'files')
@@ -32,8 +32,10 @@ def debug_text(text):
 
 
 @pytest.mark.parametrize("testcase", nf_testcases())
-def test_NFD(testcase):
+def test_decompositions(testcase):
     source = testcase[0]
     source, NFC, NFD, NFKC, NFKD = testcase
     result = to_NFD(source)
     assert result == NFD
+    result = to_NFKD(source)
+    assert result == NFKD

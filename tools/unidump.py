@@ -258,17 +258,22 @@ class UnicodeDirectory:
             cps.add(line[0])
         return cps
 
-    def print_canonical_decompositions(self, var_name):
+    def print_decompositions(self, var_name):
         decompositions = []
         for line in self.unicode_data_lines():
-            if line[5] and not line[5].startswith('<'):
-                line = [line[0]] + list(int(cp, 16) for cp in line[5].split())
+            if line[5]:
+                parts = line[5].split()
+                is_compatibility = parts[0].startswith('<')
+                if is_compatibility:
+                    parts = parts[1:]
+                line = [line[0]] + list(int(cp, 16) for cp in parts)
+                line = [f'0x{elt:04x}' for elt in line]
+                line.insert(1, str(is_compatibility))
                 decompositions.append(line)
 
         print(f'{var_name} = (')
-        for chunk in chunks(decompositions, 3):
-            print('    ' + ', '.join('(' + ', '.join(f'0x{elt:04x}' for elt in decomp) + ')'
-                                     for decomp in chunk) + ',')
+        for decomp in decompositions:
+            print('    (' + ', '.join(part for part in decomp) + '),')
         print(')')
 
     def print_combining_classes(self, var_name):
@@ -321,7 +326,7 @@ class UnicodeDirectory:
         self.print_header(['Tables to handle Unicode Normalization Forms'])
         self.print_combining_classes('combining_class_ranges')
         print('\n')
-        self.print_canonical_decompositions('canonical_decompositions')
+        self.print_decompositions('decompositions')
         print('\n')
         self.print_ranges('composition_exclusion', self.composition_exclusion_cps(),
                           new_line=False)
