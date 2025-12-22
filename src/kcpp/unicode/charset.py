@@ -148,39 +148,94 @@ def is_NFC(text):
     return is_normalized('NFC', text.decode())
 
 
-def to_NFD(text):
-    '''Decompose text to Unicode Normalization Form D.'''
-    # FIXME: this is broken
-    def combining_class(cp):
-        starts, ends, cclasses = combining_class_ranges
-        n = bisect_right(starts, cp)
-        if n and starts[n - 1] <= cp <= ends[n - 1]:
-            return cclasses[n - 1]
-        return 0
+def gen_codepoints(text):
+    '''A generator that returns the codepoints of text.'''
+    return (ord(c) for c in text)
 
-    def decomposition(cps):
-        cd = canonical_decompositions
-        result = []
-        for cp in cps:
+
+def combining_class(cp):
+    '''Return the combining class of a codepoint.'''
+    starts, ends, cclasses = combining_class_ranges
+    n = bisect_right(starts, cp)
+    if n and starts[n - 1] <= cp <= ends[n - 1]:
+        return cclasses[n - 1]
+    return 0
+
+
+def hangul_syllable_full_decomposition(cp):
+    '''Fully decompose a Hungul Syllable.  Hence an LVT syllable is returned as an (L, V,
+    T) triple, and an LV syllable as an (L, V) pair.
+
+    See https://www.unicode.org/versions/Unicode17.0.0/core-spec/chapter-3/#G24646.
+    '''
+    assert 0xAC00 <= cp <= 0xD7A3
+
+    S_index = cp - 0xAC00
+    L_index, VT_index = divmod(S_index, 588)
+    L_part = 0x1100 + L_index
+    V_index, T_index = divmod(VT_index, 28)
+    V_part = 0x1161 + V_index
+    if T_index:
+        return [L_part, V_part, 0x11A7 + T_index]
+    else:
+        return [L_part, V_part]
+
+
+def canonical_decomposition(cps):
+    '''Return the canonical decomposition an array of codepoints as a list.
+    cps is an iterable of codepoints.'''
+    cd = canonical_decompositions
+
+    # Recursively decompose each character with a canonical decomposition
+    result = []
+    for cp in cps:
+        # Hangul Syllable Decomposition
+        if 0xAC00 <= cp <= 0xD7A3:
+            result.extend(hangul_syllable_full_decomposition(cp))
+        else:
             n = bisect_left(cd, cp, key=lambda x: x[0])
             if n == len(cd) or cp != cd[n][0]:
                 result.append(cp)
             else:
-                # Recursive
-                result.extend(decomposition(dcp for dcp in cd[n][1:]))
+                result.extend(canonical_decomposition(dcp for dcp in cd[n][1:]))
 
-        if len(result) > 1:
-            prior_cc = combining_class(result[0])
-            for n in range(1, len(result)):
-                cc = combining_class(result[n])
-                if prior_cc > cc > 0:
-                    result[n - 1], result[n] = result[n], result[n - 1]
-                else:
-                    prior_cc = cc
+    # https://www.unicode.org/versions/Unicode17.0.0/core-spec/chapter-3/#G49591
+    #
+    # 3.11.5 Canonical Ordering Algorithm
+    #
+    # D108 Reorderable pair: Two adjacent characters A and B in a coded character
+    # sequence <A, B> are a Reorderable Pair if and only if ccc(A) > ccc(B) > 0.
+    #
+    # D109 Canonical Ordering Algorithm: In a decomposed character sequence D,
+    # exchange the positions of the characters in each Reorderable Pair until the
+    # sequence contains no more Reorderable Pairs.
 
-        yield from result
+    # At the end of each loop result[:n] is correctly ordered.  If the subsequent cp
+    # is reorderable w.r.t. the current end, it is bubbled up.
+    prior_cc = 0
+    for n in range(len(result)):
+        cc = combining_class(result[n])
+        # If result[n - 1] and result[n] is a reorderable pair, bubble up result[n]
+        if prior_cc > cc > 0:
+            m = n
+            while True:
+                result[m - 1], result[m] = result[m], result[m - 1]
+                m -= 1
+                if not m:
+                    break
+                if combining_class(result[m - 1]) <= cc:
+                    break
+            n = n - 1
+        else:
+            prior_cc = cc
 
-    return ''.join(chr(cp) for cp in decomposition(ord(c) for c in text))
+    return result
+
+
+def to_NFD(text):
+    '''Perform Canonical Decomposition - return text as a string that is in
+    Unicode Normalization Form D.'''
+    return ''.join(chr(cp) for cp in canonical_decomposition(gen_codepoints(text)))
 
 
 def to_NFC(text):

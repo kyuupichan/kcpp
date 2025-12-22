@@ -196,3 +196,7 @@ Tests
 
 I have a testuite but it is mostly private.  Test case submissions for the public repo
 (using pytest) are welcome, as are bug reports.
+
+To run the unicode tests:
+
+    python3 -m pytest src/kcpp/unicode/tests

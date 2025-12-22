@@ -283,6 +283,7 @@ class UnicodeDirectory:
         ranges = sorted((start, end, cls) for cls, ranges in classes.items()
                         for start, end in ranges)
 
+        print('# Character ranges with a non-zero combining class (i.e., non-starters)')
         print(f'{var_name} = (')
         for ranges_chunk in chunks(ranges, 3):
             print('    ' + ', '.join(f'(0x{start:04x}, 0x{end:04x}, {cls})'

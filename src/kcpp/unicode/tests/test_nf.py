@@ -1,8 +1,8 @@
 import os
 
-# import pytest
+import pytest
 
-# from unicode import to_NFD
+from kcpp.unicode import to_NFD
 
 
 files_dir = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'files')
@@ -27,11 +27,13 @@ def nf_testcases(start=0, end=100_000):
                                 for field in line.split(';')[:5])
                 count += 1
 
+def debug_text(text):
+    return [f'{ord(c):04X}' for c in text]
 
-# @pytest.mark.parametrize("testcase", nf_testcases(end=1000))
-# def test_NFD(testcase):
-#     source = testcase[0]
-#     source, _, NFD, _, _ = testcase
-#     result = to_NFD(source)
-#     print(source, len(source), NFD, len(NFD), result, len(result))
-#     assert result == NFD
+
+@pytest.mark.parametrize("testcase", nf_testcases())
+def test_NFD(testcase):
+    source = testcase[0]
+    source, NFC, NFD, NFKC, NFKD = testcase
+    result = to_NFD(source)
+    assert result == NFD
