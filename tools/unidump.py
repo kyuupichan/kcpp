@@ -2,6 +2,12 @@
 #
 # All rights reserved.
 #
+#
+# Usage:
+#   PYTHONPATH=src python3 tools/unidump.py ~/UCD-18 name_db > cp_name_db.py
+#   PYTHONPATH=src python3 tools/unidump.py ~/UCD-18 char_ranges > char_ranges.py
+#   PYTHONPATH=src python3 tools/unidump.py ~/UCD-18 nf_tables > nf_tables.py
+
 
 import argparse
 import os
@@ -22,6 +28,8 @@ from kcpp.unicode.name_to_cp import (
 RANGE_PREFIXES = {
     'CJK Ideograph': 'CJK UNIFIED IDEOGRAPH-',
     'Tangut Ideograph': 'TANGUT IDEOGRAPH-',
+    'Jurchen Character':'JURCHEN CHARACTER-',
+    'Seal Character':'SEAL CHARACTER-',
 }
 DEC_03_REGEX = re.compile('-[0-9]{3}')
 
@@ -715,7 +723,7 @@ def print_name_db(ucd):
             else:
                 assert our_cp == -1
         except AssertionError:
-            print(f'{cp_hex}/{name} failed', file=sys.stderr)
+            print(f'test {cp_hex}/{name} failed', file=sys.stderr)
             fails += 1
         tests += 1
 
