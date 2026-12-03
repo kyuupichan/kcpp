@@ -17,7 +17,7 @@ import sys
 from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass
-from os.path import commonprefix
+from itertools import takewhile, zip_longest
 
 from kcpp.unicode.name_to_cp import (
     UnicodeCharacterNames, encode_string, FIRST_SPECIAL, LAST_SPECIAL, CHARS,
@@ -505,6 +505,11 @@ class RadixTree:
             self.add_name(name, cp)
 
     def add_name(self, name, cp):
+        def common_prefix(strings):
+            return "".join(c for c, *_ in takewhile(
+                lambda chars: len(set(chars)) == 1,
+                zip_longest(*strings)))
+
         # Walk the tree
         node = self.root
         remaining = name
@@ -512,7 +517,7 @@ class RadixTree:
             assert remaining
             for child_num, child in enumerate(node.children):
                 # Find common prefix
-                prefix = commonprefix((remaining, child.prefix))
+                prefix = common_prefix((remaining, child.prefix))
                 if prefix:
                     break
                 # Continue and test the next child
