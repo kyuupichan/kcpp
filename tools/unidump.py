@@ -144,7 +144,6 @@ class UnicodeDirectory:
                 range_lines.append(line)
 
         # Make UCN ranges for all remaining angled ranges, and all hex_04 prefixes
-        errors = []
         for line in range_lines:
             range_name = line[1]
             for range_prefix, (name_prefix, range_kind) in SPECIAL_UCN_RANGES.items():
@@ -155,11 +154,7 @@ class UnicodeDirectory:
                     logging.info(f'Mapping range "{range_name}" to mame prefix "{name_prefix}"')
                     break
             else:
-                errors.append(range_name)
-        for error in errors:
-            logging.info(f'Error: range "{error}" not mapped to a character name prefix')
-        if errors:
-            exit(1)
+                logging.error(f'Error: range "{range_name}" not mapped to a character name prefix')
 
         # Create hex ranges we discover
         for prefix, cp_values in hex_04_prefixes.items():
@@ -776,8 +771,31 @@ def print_name_db(ucd):
     ucd.print_binary_string(comment_lines, 'cp_name_db', raw_db)
 
 
+class ColouredFormatter(logging.Formatter):
+
+    grey = "\x1b[38;20m"
+    yellow = "\x1b[33;20m"
+    red = "\x1b[31;20m"
+    bold_red = "\x1b[31;1m"
+    reset = "\x1b[0m"
+    format='%(levelname)s:%(message)s'
+
+    FORMATS = {
+        logging.DEBUG: grey + format + reset,
+        logging.INFO: grey + format + reset,
+        logging.WARNING: yellow + format + reset,
+        logging.ERROR: bold_red + format + reset,
+        logging.CRITICAL: bold_red + format + reset
+    }
+
+    def format(self, record):
+        log_fmt = self.FORMATS.get(record.levelno)
+        formatter = logging.Formatter(log_fmt)
+        return formatter.format(record)
+
+
 def main():
-    logging.basicConfig(level=logging.INFO, format='%(levelname)s:%(message)s')
+    logging.basicConfig(level=logging.INFO, formatter=ColouredFormatter())
 
     parser = argparse.ArgumentParser(
         'unidump',
