@@ -29,6 +29,7 @@ HANGUL_TAILS = ['', 'G', 'GG', 'GS', 'N', 'NJ', 'NH', 'D', 'L', 'LG', 'LM', 'LB'
 class UCN_RangesKind(IntEnum):
     CP_04X_SUFFIX = 0
     CP_03D_SUFFIX = 1
+    CP_HANGUL_SYLLABLE = 2
 
 
 #
@@ -75,23 +76,26 @@ class UCN_Ranges:
     def __contains__(self, cp):
         return any(start <= cp <= end for start, end in self.ranges)
 
-    def suffix_to_cp(self, remaining):
+    def suffix_to_cp(self, suffix):
         if self.kind == UCN_RangesKind.CP_04X_SUFFIX:
             try:
-                cp = int(remaining, 16)
+                cp = int(suffix, 16)
             except ValueError:
                 return -1
             # Require upper case hex
-            if remaining == f'{cp:04X}' and cp in self:
+            if suffix == f'{cp:04X}' and cp in self:
                 return cp
         elif self.kind == UCN_RangesKind.CP_03D_SUFFIX:
             try:
-                dec = int(remaining)
+                dec = int(suffix)
                 cp = dec - 1 + self.ranges[0][0]
             except ValueError:
                 return -1
-            if remaining == f'{dec:03d}' and cp in self:
+            if suffix == f'{dec:03d}' and cp in self:
                 return cp
+        else:
+            assert self.kind == UCN_RangesKind.CP_HANGUL_SYLLABLE
+            return hangul_syllable_to_cp(suffix)
         return -1
 
     @classmethod
@@ -287,12 +291,10 @@ class UnicodeCharacterNames:
 
         return prefix, cp, children_start, (None if is_last_child else start)
 
-    def special_encoding(self, kind, remaining):
-        if kind == FIRST_SPECIAL:
-            return hangul_syllable_to_cp(remaining)
-        range_num = kind - FIRST_SPECIAL - 1
+    def special_encoding(self, encoding, suffix):
+        range_num = encoding - FIRST_SPECIAL
         if range_num < len(self.ucn_ranges):
-            return self.ucn_ranges[range_num].suffix_to_cp(remaining)
+            return self.ucn_ranges[range_num].suffix_to_cp(suffix)
         return -1
 
     def lookup(self, name):

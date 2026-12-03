@@ -10,6 +10,7 @@
 
 
 import argparse
+import logging
 import os
 import re
 import sys
@@ -25,11 +26,12 @@ from kcpp.unicode.name_to_cp import (
 )
 
 
-RANGE_PREFIXES = {
-    'CJK Ideograph': 'CJK UNIFIED IDEOGRAPH-',
-    'Tangut Ideograph': 'TANGUT IDEOGRAPH-',
-    'Jurchen Character':'JURCHEN CHARACTER-',
-    'Seal Character':'SEAL CHARACTER-',
+SPECIAL_UCN_RANGES = {
+    'Hangul Syllable': ('HANGUL SYLLABLE ', UCN_RangesKind.CP_HANGUL_SYLLABLE),
+    'CJK Ideograph': ('CJK UNIFIED IDEOGRAPH-', UCN_RangesKind.CP_04X_SUFFIX),
+    'Tangut Ideograph': ('TANGUT IDEOGRAPH-', UCN_RangesKind.CP_04X_SUFFIX),
+    'Jurchen Character': ('JURCHEN CHARACTER-', UCN_RangesKind.CP_04X_SUFFIX),
+    'Seal Character': ('SMALL SEAL CHARACTER-', UCN_RangesKind.CP_04X_SUFFIX),
 }
 DEC_03_REGEX = re.compile('-[0-9]{3}')
 
@@ -91,12 +93,17 @@ class UnicodeDirectory:
             name = line[1]
             if name[0] == '<':
                 if name.endswith(', First>'):
+                    # <CJK Ideograph Extension B, First> -> CJK Ideograph Extension B
                     line[1] = name[1:-8]
                     range_start = line
                     continue
                 elif name.endswith(', Last>'):
                     assert range_start[1] == name[1:-7]
                     assert range_start[2:] == line[2:]
+                    # Rewrite ranges to a single entry, e.g.:
+                    #   Start;<Range Name, First>
+                    #   End;<Range Name, Last, First>
+                    # becomes a list with first entries [Start, End] and Name
                     line[0] = [range_start[0], line[0]]
                     line[1] = range_start[1]
                     range_start = None
@@ -117,12 +124,13 @@ class UnicodeDirectory:
         hex_04_prefixes = defaultdict(list)
         dec_03_prefixes = {'TANGUT COMPONENT-': []}
         range_lines = []
-        skip_blocks = ('Surrogate', '<Hangul Syllable', 'Private Use')
+        skip_blocks = ('Surrogate', 'Private Use')
 
         for line in self.unicode_data_lines():
             name = line[1]
             if name == '<control>':
                 continue
+            # Line[0] is an integer, or a [first, last] range designation
             cp = line[0]
             if isinstance(cp, int):
                 cp_hex = f'{cp:04X}'
@@ -136,18 +144,30 @@ class UnicodeDirectory:
                 range_lines.append(line)
 
         # Make UCN ranges for all remaining angled ranges, and all hex_04 prefixes
+        errors = []
         for line in range_lines:
             range_name = line[1]
-            for range_prefix, name_prefix in RANGE_PREFIXES.items():
+            for range_prefix, (name_prefix, range_kind) in SPECIAL_UCN_RANGES.items():
                 if range_name.startswith(range_prefix):
                     if name_prefix not in ucn_ranges:
-                        ucn_ranges[name_prefix] = UCN_Ranges(UCN_RangesKind.CP_04X_SUFFIX, [])
+                        ucn_ranges[name_prefix] = UCN_Ranges(range_kind, [])
                     ucn_ranges[name_prefix].ranges.append(line[0])
+                    logging.info(f'Mapping range "{range_name}" to mame prefix "{name_prefix}"')
+                    break
+            else:
+                errors.append(range_name)
+        for error in errors:
+            logging.info(f'Error: range "{error}" not mapped to a character name prefix')
+        if errors:
+            exit(1)
 
+        # Create hex ranges we discover
         for prefix, cp_values in hex_04_prefixes.items():
+            logging.info(f'Creating a range for discovered hex prefix "{prefix}"')
             ucn_ranges[prefix] = UCN_Ranges(UCN_RangesKind.CP_04X_SUFFIX,
                                             cps_to_ranges(cp_values))
 
+        # Create decimal ranges we discover (hard-coded for now)
         for prefix, cp_values in dec_03_prefixes.items():
             ranges = cps_to_ranges(cp_values)
             ucn_ranges[prefix] = UCN_Ranges(UCN_RangesKind.CP_03D_SUFFIX, ranges)
@@ -374,7 +394,7 @@ def encode_strings(strings):
     orig_strings = strings
 
     total = sum(len(s) for s in strings)
-    print(f'{len(strings):,d} strings of total length {total:,d}', file=sys.stderr)
+    logging.info(f'{len(strings):,d} strings of total length {total:,d}')
 
     # Remove all strings contained in others as they are guaranteed to be found
     strings = set(strings)
@@ -385,8 +405,8 @@ def encode_strings(strings):
     del ordered
 
     total = sum(len(s) for s in strings)
-    print(f'Substrings removed; {len(strings):,d} strings remain of total length {total:,d}',
-          file=sys.stderr)
+    logging.info(f'Substrings removed; {len(strings):,d} '
+                 f'strings remain of total length {total:,d}')
 
     def all_prefixes(s):
         return (s[:n] for n in range(1, len(s) + 1))
@@ -469,8 +489,7 @@ def encode_strings(strings):
     result = ''.join(chains(strings, prefixes))
     residual = ''.join(strings)
     result += residual
-    # print(f'Adding residual {len(strings):,d} strings of size {len(residual):,d} bytes',
-    #       file=sys.stderr)
+    logging.debug(f'Adding residual {len(strings):,d} strings of size {len(residual):,d} bytes')
 
     string_offsets = {string: result.find(string) for string in orig_strings}
     return result, string_offsets
@@ -608,9 +627,9 @@ class RadixTree:
         stats = NodeStats(0, 0, 0, set())
         recurse_stats(stats, self.root)
 
-        # print(f'{stats.node_count:,d} nodes (of which {stats.children_count:,d} have children '
-        #       f'and {stats.empty_count:,d} have no value)', file=sys.stderr)
-        # print(f'{len(stats.prefixes)} prefixes', file=sys.stderr)
+        logging.debug(f'{stats.node_count:,d} nodes (of which {stats.children_count:,d} '
+                      f'have children and {stats.empty_count:,d} have no value)')
+        logging.debug(f'{len(stats.prefixes)} prefixes')
 
         return stats.prefixes
 
@@ -698,13 +717,12 @@ def print_name_db(ucd):
     tree.add_names(names)
     tree.add_names(aliases)
 
-    # Add special prefixes.  HANGUL SYLLABLE must be first as the decoder, for now, expects that
-    specials = ['HANGUL SYLLABLE ']
-    specials.extend(prefixed_ucn_ranges)
+    # Add special prefixes
+    specials = list(prefixed_ucn_ranges)
     assert len(specials) < LAST_SPECIAL - FIRST_SPECIAL
     for encoding, prefix in enumerate(specials, start=FIRST_SPECIAL):
         tree.add_name(prefix, encoding)
-        print(f'Special prefix {encoding:X}: {prefix}', file=sys.stderr)
+        logging.info(f'Special prefix {encoding:X}: {prefix}')
 
     # Process the tree
     prefixes_long, string_offsets = encode_strings(tree.unique_strings())
@@ -731,7 +749,7 @@ def print_name_db(ucd):
             else:
                 assert our_cp == -1
         except AssertionError:
-            print(f'test {cp_hex}/{name} failed', file=sys.stderr)
+            logging.error(f'test {cp_hex}/{name} failed')
             fails += 1
         tests += 1
 
@@ -759,6 +777,8 @@ def print_name_db(ucd):
 
 
 def main():
+    logging.basicConfig(level=logging.INFO, format='%(levelname)s:%(message)s')
+
     parser = argparse.ArgumentParser(
         'unidump',
         description='Unicode datafile processor.  Processes the raw files of the unicode '
