@@ -373,8 +373,8 @@ class NodeStats:
 def encode_strings(strings):
     orig_strings = strings
 
-    # total = sum(len(s) for s in strings)
-    # print(f'{len(strings):,d} strings of total length {total:,d}', file=stderr)
+    total = sum(len(s) for s in strings)
+    print(f'{len(strings):,d} strings of total length {total:,d}', file=sys.stderr)
 
     # Remove all strings contained in others as they are guaranteed to be found
     strings = set(strings)
@@ -383,9 +383,10 @@ def encode_strings(strings):
         if any(s in t for t in ordered[n + 1:]):
             strings.remove(s)
     del ordered
-    # total = sum(len(s) for s in strings)
-    # print(f'Substrings removed; {len(strings):,d} strings remain of total length {total:,d}',
-    #       file=stderr)
+
+    total = sum(len(s) for s in strings)
+    print(f'Substrings removed; {len(strings):,d} strings remain of total length {total:,d}',
+          file=sys.stderr)
 
     def all_prefixes(s):
         return (s[:n] for n in range(1, len(s) + 1))
@@ -469,7 +470,7 @@ def encode_strings(strings):
     residual = ''.join(strings)
     result += residual
     # print(f'Adding residual {len(strings):,d} strings of size {len(residual):,d} bytes',
-    #       file=stderr)
+    #       file=sys.stderr)
 
     string_offsets = {string: result.find(string) for string in orig_strings}
     return result, string_offsets
@@ -608,8 +609,8 @@ class RadixTree:
         recurse_stats(stats, self.root)
 
         # print(f'{stats.node_count:,d} nodes (of which {stats.children_count:,d} have children '
-        #       f'and {stats.empty_count:,d} have no value)', file=stderr)
-        # print(f'{len(stats.prefixes)} prefixes', file=stderr)
+        #       f'and {stats.empty_count:,d} have no value)', file=sys.stderr)
+        # print(f'{len(stats.prefixes)} prefixes', file=sys.stderr)
 
         return stats.prefixes
 
@@ -697,11 +698,13 @@ def print_name_db(ucd):
     tree.add_names(names)
     tree.add_names(aliases)
 
-    # Add specials
-    assert len(prefixed_ucn_ranges) < LAST_SPECIAL - FIRST_SPECIAL
-    tree.add_name('HANGUL SYLLABLE ', FIRST_SPECIAL)
-    for n, (prefix, ucn_ranges) in enumerate(prefixed_ucn_ranges.items(), start=1):
-        tree.add_name(prefix, FIRST_SPECIAL + n)
+    # Add special prefixes.  HANGUL SYLLABLE must be first as the decoder, for now, expects that
+    specials = ['HANGUL SYLLABLE ']
+    specials.extend(prefixed_ucn_ranges)
+    assert len(specials) < LAST_SPECIAL - FIRST_SPECIAL
+    for encoding, prefix in enumerate(specials, start=FIRST_SPECIAL):
+        tree.add_name(prefix, encoding)
+        print(f'Special prefix {encoding:X}: {prefix}', file=sys.stderr)
 
     # Process the tree
     prefixes_long, string_offsets = encode_strings(tree.unique_strings())
