@@ -5,6 +5,7 @@
 
 from dataclasses import dataclass
 from enum import IntEnum
+from functools import partial
 from io import BytesIO
 from struct import Struct
 
@@ -27,9 +28,13 @@ HANGUL_TAILS = ['', 'G', 'GG', 'GS', 'N', 'NJ', 'NH', 'D', 'L', 'LG', 'LM', 'LB'
 
 
 class UCN_RangesKind(IntEnum):
-    CP_04X_SUFFIX = 0
-    CP_03D_SUFFIX = 1
-    CP_HANGUL_SYLLABLE = 2
+    CP_HANGUL_SYLLABLE = 0
+    CP_04X_SUFFIX = 1
+    CP_03D_SUFFIX = 2
+    CP_D_SUFFIX = 3
+
+    def is_decimal(self):
+        return self.value >= 2
 
 
 #
@@ -67,16 +72,61 @@ def read_byte(read):
     return read_exactly(read, 1)[0]
 
 
+def int_to_le_bytes(value, size=None):
+    '''Converts an integer to a big-endian sequence of bytes'''
+    if size is None:
+        size = (value.bit_length() + 7) // 8
+    return value.to_bytes(size, 'little')
+
+
+le_bytes_to_int = partial(int.from_bytes, byteorder='little')
+
+
+@dataclass
+class UCN_Range:
+    first: int
+    last: int
+    # Decimal suffixes only
+    suffix_start: int
+
+    @classmethod
+    def read(cls, read, kind):
+        '''Read an encoded range.'''
+        value = le_bytes_to_int(read_exactly(read, 5))
+        first = value & 0xfffff      # least significant 20 bits
+        value >>= 20
+        if kind.is_decimal():
+            count = value & 0x3ff        # next least significant 10 bits
+            suffix_start = value >> 10   # remaining 10 bits
+        else:
+            count = value & 0xffff       # next least significant 16 bits
+            suffix_start = 0             # unused
+        return cls(first, first + count - 1, suffix_start)
+
+    def to_bytes(self, kind):
+        '''write an encoded range.'''
+        count = self.last - self.first + 1
+        assert 0 <= self.first <= 0xfffff
+        if kind.is_decimal():
+            assert 0 < count <= 0x3ff
+            value = (self.suffix_start << 30) + (count << 20) + self.first
+        else:
+            assert 0 < count <= 0xffff
+            value = (count << 20) + self.first
+        return int_to_le_bytes(value, 5)
+
+
 @dataclass
 class UCN_Ranges:
     '''Represents a sequence of disjoint UCN ranges.'''
     kind: int
-    ranges: list
+    ranges: list[UCN_Range]
 
     def __contains__(self, cp):
-        return any(start <= cp <= end for start, end in self.ranges)
+        return any(r.first <= cp <= r.last for r in self.ranges)
 
     def suffix_to_cp(self, suffix):
+        '''Return the code point for a suffix in this range, or -1 if the suffix is invalid.'''
         if self.kind == UCN_RangesKind.CP_04X_SUFFIX:
             try:
                 cp = int(suffix, 16)
@@ -85,7 +135,10 @@ class UCN_Ranges:
             # Require upper case hex
             if suffix == f'{cp:04X}' and cp in self:
                 return cp
-        elif self.kind == UCN_RangesKind.CP_03D_SUFFIX:
+        elif self.kind == UCN_RangesKind.CP_HANGUL_SYLLABLE:
+            return hangul_syllable_to_cp(suffix)
+        else:
+            assert self.kind == UCN_RangesKind.CP_03D_SUFFIX
             try:
                 dec = int(suffix)
                 cp = dec - 1 + self.ranges[0][0]
@@ -93,17 +146,14 @@ class UCN_Ranges:
                 return -1
             if suffix == f'{dec:03d}' and cp in self:
                 return cp
-        else:
-            assert self.kind == UCN_RangesKind.CP_HANGUL_SYLLABLE
-            return hangul_syllable_to_cp(suffix)
         return -1
 
     @classmethod
     def read(cls, read):
-        kind = read_byte(read)
-        count = read_byte(read)
-        ranges = [(read_le_uint32(read), read_le_uint32(read))
-                  for _ in range(count)]
+        value = read_byte(read)
+        kind = UCN_RangesKind(value >> 5)
+        range_count = value & 0x1f
+        ranges = [UCN_Range.read(read, kind) for _ in range(range_count)]
         return cls(kind, ranges)
 
     @classmethod
@@ -112,11 +162,10 @@ class UCN_Ranges:
 
     def to_bytes(self):
         def parts():
-            yield pack_byte(self.kind)
-            yield pack_byte(len(self.ranges))
+            assert len(self.ranges) < 0x1f
+            yield pack_byte(len(self.ranges) + (self.kind << 5))
             for r in self.ranges:
-                yield pack_le_uint32(r[0])
-                yield pack_le_uint32(r[1])
+                yield r.to_bytes(self.kind)
 
         return b''.join(parts())
 

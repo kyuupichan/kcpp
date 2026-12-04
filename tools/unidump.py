@@ -22,7 +22,7 @@ from itertools import takewhile, zip_longest
 
 from kcpp.unicode.name_to_cp import (
     UnicodeCharacterNames, encode_string, FIRST_SPECIAL, LAST_SPECIAL, CHARS,
-    CP_BITS, UCN_Ranges, UCN_RangesKind
+    CP_BITS, UCN_Range, UCN_Ranges, UCN_RangesKind
 )
 
 
@@ -60,7 +60,7 @@ def cps_to_ranges(values):
             break
         for size in range(1, len(values) - cursor):
             if values[cursor + size] != start + size:
-                result.append((start, start + size - 1))
+                result.append(UCN_Range(start, start + size - 1, 0))
                 cursor += size
                 break
     return result
@@ -152,9 +152,9 @@ class UnicodeDirectory:
                 if range_name.startswith(range_prefix):
                     if name_prefix not in ucn_ranges:
                         ucn_ranges[name_prefix] = UCN_Ranges(range_kind, [])
-                    ucn_ranges[name_prefix].ranges.append(line[0])
-                    length = line[0][1] - line[0][0]
-                    assert length < 65536
+                    first, last = line[0]
+                    ucn_ranges[name_prefix].ranges.append(UCN_Range(first, last, 0))
+                    length = last - first + 1
                     logging.info(f'Mapping range "{range_name}" of length {length:,d} '
                                  f'to mame prefix "{name_prefix}"')
                     break
