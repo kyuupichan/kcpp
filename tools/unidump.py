@@ -26,7 +26,7 @@ from kcpp.unicode.name_to_cp import (
 )
 
 
-SPECIAL_UCN_RANGES = {
+STANDARD_UCN_RANGES = {
     'Hangul Syllable': ('HANGUL SYLLABLE ', UCN_RangesKind.CP_HANGUL_SYLLABLE),
     'CJK Ideograph': ('CJK UNIFIED IDEOGRAPH-', UCN_RangesKind.CP_04X_SUFFIX),
     'Tangut Ideograph': ('TANGUT IDEOGRAPH-', UCN_RangesKind.CP_04X_SUFFIX),
@@ -122,7 +122,7 @@ class UnicodeDirectory:
         ucn_ranges = {}
 
         hex_04_prefixes = defaultdict(list)
-        dec_03_prefixes = {'TANGUT COMPONENT-': []}
+        dec_03_prefixes = defaultdict(list)
         range_lines = []
         skip_blocks = ('Surrogate', 'Private Use')
 
@@ -136,22 +136,27 @@ class UnicodeDirectory:
                 cp_hex = f'{cp:04X}'
                 if name.endswith(cp_hex):
                     hex_04_prefixes[name[:-len(cp_hex)]].append(cp)
-                elif any(name.startswith(p) for p in dec_03_prefixes):
-                    dec_03_prefixes[name[:-3]].append(cp)
+                # elif any(name.startswith(p) for p in dec_03_prefixes):
+                #     dec_03_prefixes[name[:-3]].append(cp)
                 else:
                     names[name] = cp
-            elif all(word not in name for word in skip_blocks):
+            elif any(word in name for word in skip_blocks):
+                pass
+            else:
                 range_lines.append(line)
 
         # Make UCN ranges for all remaining angled ranges, and all hex_04 prefixes
         for line in range_lines:
             range_name = line[1]
-            for range_prefix, (name_prefix, range_kind) in SPECIAL_UCN_RANGES.items():
+            for range_prefix, (name_prefix, range_kind) in STANDARD_UCN_RANGES.items():
                 if range_name.startswith(range_prefix):
                     if name_prefix not in ucn_ranges:
                         ucn_ranges[name_prefix] = UCN_Ranges(range_kind, [])
                     ucn_ranges[name_prefix].ranges.append(line[0])
-                    logging.info(f'Mapping range "{range_name}" to mame prefix "{name_prefix}"')
+                    length = line[0][1] - line[0][0]
+                    assert length < 65536
+                    logging.info(f'Mapping range "{range_name}" of length {length:,d} '
+                                 f'to mame prefix "{name_prefix}"')
                     break
             else:
                 logging.error(f'Error: range "{range_name}" not mapped to a character name prefix')
@@ -166,10 +171,6 @@ class UnicodeDirectory:
         for prefix, cp_values in dec_03_prefixes.items():
             ranges = cps_to_ranges(cp_values)
             ucn_ranges[prefix] = UCN_Ranges(UCN_RangesKind.CP_03D_SUFFIX, ranges)
-
-        # for prefix, ranges in ucn_ranges.items():
-        #     runs = ' '.join(f'[{start:04X}, {end:04X}]' for (start, end) in ranges.ranges)
-        #     print(f'{prefix} {runs}')
 
         return names, ucn_ranges
 
@@ -323,8 +324,8 @@ class UnicodeDirectory:
         argv[1] = '<UCD-dir>'
         print('#')
         print(f'# Automatically generated from Unicode {self.unicode_version()} data files with:')
-        print(f'#\n#    python3', ' '.join(argv))
-        print(f'#\n# Do not edit!')
+        print('#\n#    python3', ' '.join(argv))
+        print('#\n# Do not edit!')
         if comment_lines:
             print('#')
             for line in comment_lines:
@@ -778,7 +779,7 @@ class ColouredFormatter(logging.Formatter):
     red = "\x1b[31;20m"
     bold_red = "\x1b[31;1m"
     reset = "\x1b[0m"
-    format='%(levelname)s:%(message)s'
+    format = '%(levelname)s:%(message)s'
 
     FORMATS = {
         logging.DEBUG: grey + format + reset,
