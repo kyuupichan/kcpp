@@ -73,6 +73,41 @@ def add_range(cps, r):
         cps.update(range(r[0], r[1] + 1))
 
 
+@dataclass
+class UnicodeNames:
+    # name -> cp
+    names: dict
+    # prefix -> UCN_Ranges
+    ranges: dict
+    # alias -> cp
+    aliases: dict
+
+    def n_codepoints(self):
+        # The number of named codepoints (i.e., excludes control characters)
+        return self.n_non_generated() + self.n_generated()
+
+    def n_non_generated(self):
+        # The number of named codepoints whose names are not generated
+        return len(self.names)
+
+    def n_generated(self):
+        # The number of named codepoints whose names are generated algorithmically and not
+        # stored directly
+        return sum(rs.count() for rs in self.ranges.values())
+
+    def n_aliases(self):
+        # The number of aliases
+        return len(self.aliases)
+
+    def n_generated_prefixes(self):
+        # The number of prefixes giving algorithmic generation of codepoints
+        return len(self.ranges)
+
+    def n_strings(self):
+        # The number of strings stored in the radix tree
+        return self.n_non_generated() + self.n_generated_prefixes() + self.n_aliases()
+
+
 class UnicodeDirectory:
 
     def __init__(self, ucd_dir):
@@ -117,7 +152,7 @@ class UnicodeDirectory:
                 add_range(cps, line[0])
         return cps
 
-    def cp_names_and_ranges(self):
+    def unicode_names(self):
         names = {}
         ucn_ranges = {}
 
@@ -172,7 +207,9 @@ class UnicodeDirectory:
             ranges = cps_to_ranges(cp_values)
             ucn_ranges[prefix] = UCN_Ranges(UCN_RangesKind.CP_03D_SUFFIX, ranges)
 
-        return names, ucn_ranges
+        aliases = self.name_aliases({'control', 'alternate', 'correction'})
+
+        return UnicodeNames(names, ucn_ranges, aliases)
 
     def name_aliases_lines(self):
         if not self.na_lines:
@@ -705,18 +742,16 @@ def pertinent_lines(filename, is_ucd):
 
 
 def print_name_db(ucd):
-    names, prefixed_ucn_ranges = ucd.cp_names_and_ranges()
-    aliases = ucd.name_aliases({'control', 'alternate', 'correction'})
+    names = ucd.unicode_names()
 
     # Build a radix tree from the names and aliases
     tree = RadixTree()
-    tree.add_names(names)
-    tree.add_names(aliases)
+    tree.add_names(names.names)
+    tree.add_names(names.aliases)
 
     # Add special prefixes
-    specials = list(prefixed_ucn_ranges)
-    assert len(specials) < LAST_SPECIAL - FIRST_SPECIAL
-    for encoding, prefix in enumerate(specials, start=FIRST_SPECIAL):
+    assert len(names.ranges) < LAST_SPECIAL - FIRST_SPECIAL + 1
+    for encoding, prefix in enumerate(names.ranges, start=FIRST_SPECIAL):
         tree.add_name(prefix, encoding)
         logging.info(f'Special prefix {encoding:X}: {prefix}')
 
@@ -727,7 +762,7 @@ def print_name_db(ucd):
     # One long string
     packed_prefixes = encode_string(prefixes_long)
     ucn = UnicodeCharacterNames(binary_radix_tree, fc_offset, packed_prefixes,
-                                list(prefixed_ucn_ranges.values()))
+                                list(names.ranges.values()))
 
     raw_db = ucn.to_bytes()
     ucn = UnicodeCharacterNames.from_bytes(raw_db)
@@ -757,17 +792,25 @@ def print_name_db(ucd):
     #     f.write(raw_db)
     # print(f'Wrote database to {filename}')
 
-    avg_entry_size = len(raw_db) / (len(names) + len(aliases))
     version = ucd.unicode_version()
     comment_lines = [
         f'The Unicode {version} character names stored as a highly-compressed radix tree and',
-        'prefix dictionary.',
-        f'It stores {len(names):,d} character names and {len(aliases):,d} '
-        f'aliases in {len(raw_db):,d} bytes for an average',
-        f'of {avg_entry_size:.2f} bytes per entry.',
-        f'The prefix dictionary takes {len(packed_prefixes):,d} bytes '
-        f'and the radix tree {len(binary_radix_tree):,d} bytes.',
-        'Lookups are performed rapidly on the compressed binary image.'
+        'prefix dictionary.  Lookups are performed rapidly on the compressed binary image.',
+        '',
+        'Statistics:',
+        f'  Number of codepoints: {names.n_codepoints():,d}',
+        f'  Number generated algorithmically: {names.n_generated():,d}',
+        f'  Number stored directly: {names.n_non_generated():,d}',
+        f'  Number of range prefixes: {names.n_generated_prefixes():,d}',
+        f'  Number of aliases: {names.n_aliases():,d}',
+        f'  Number of strings: {names.n_strings():,d}',
+        '',
+        f'  String dictionary size: {len(packed_prefixes):,d} bytes',
+        f'  Radix tree (inc. metadata) size: {len(binary_radix_tree):,d} bytes',
+        f'  Total binary size: {len(raw_db):,d} bytes',
+        '',
+        f'  Bytes per codepoint: {len(raw_db) / names.n_codepoints():.4f}',
+        f'  Bytes per string {len(raw_db) / names.n_strings():.4f}',
     ]
     ucd.print_binary_string(comment_lines, 'cp_name_db', raw_db)
 

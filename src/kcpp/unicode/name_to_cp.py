@@ -89,6 +89,9 @@ class UCN_Range:
     # Decimal suffixes only
     suffix_start: int
 
+    def count(self):
+        return self.last - self.first + 1
+
     @classmethod
     def read(cls, read, kind):
         '''Read an encoded range.'''
@@ -105,7 +108,7 @@ class UCN_Range:
 
     def to_bytes(self, kind):
         '''write an encoded range.'''
-        count = self.last - self.first + 1
+        count = self.count()
         assert 0 <= self.first <= 0xfffff
         if kind.is_decimal():
             assert 0 < count <= 0x3ff
@@ -124,6 +127,9 @@ class UCN_Ranges:
 
     def __contains__(self, cp):
         return any(r.first <= cp <= r.last for r in self.ranges)
+
+    def count(self):
+        return sum(r.count() for r in self.ranges)
 
     def suffix_to_cp(self, suffix):
         '''Return the code point for a suffix in this range, or -1 if the suffix is invalid.'''
