@@ -3,7 +3,7 @@ parameters:
 
 steps:
 - script: |
-    python -m pip install flake8 pytest pytest-cov pytest-azurepipelines
+    python -m pip install flake8 pytest pytest-cov pytest-azurepipelines coveralls
   displayName: Prepare general environment
   condition: |
     and(
