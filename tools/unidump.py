@@ -209,6 +209,10 @@ class UnicodeDirectory:
 
         aliases = self.name_aliases({'control', 'alternate', 'correction'})
 
+        # Sanity check - a UCN_Ranges prefix must not appear in the names as it then
+        # cannot be decoded
+        assert all(prefix not in names for prefix in ucn_ranges)
+
         return UnicodeNames(names, ucn_ranges, aliases)
 
     def name_aliases_lines(self):
@@ -764,6 +768,7 @@ def print_name_db(ucd):
     ucn = UnicodeCharacterNames(binary_radix_tree, fc_offset, packed_prefixes,
                                 list(names.ranges.values()))
 
+    # Round trip
     raw_db = ucn.to_bytes()
     ucn = UnicodeCharacterNames.from_bytes(raw_db)
 
@@ -800,13 +805,14 @@ def print_name_db(ucd):
         'Statistics:',
         f'  Number of codepoints: {names.n_codepoints():,d}',
         f'  Number generated algorithmically: {names.n_generated():,d}',
-        f'  Number stored directly: {names.n_non_generated():,d}',
+        f'  Number stored with names directly: {names.n_non_generated():,d}',
         f'  Number of range prefixes: {names.n_generated_prefixes():,d}',
         f'  Number of aliases: {names.n_aliases():,d}',
         f'  Number of strings: {names.n_strings():,d}',
         '',
         f'  String dictionary size: {len(packed_prefixes):,d} bytes',
-        f'  Radix tree (inc. metadata) size: {len(binary_radix_tree):,d} bytes',
+        f'  Radix tree size: {len(binary_radix_tree):,d} bytes',
+        f'  Metadata size: {len(raw_db) - len(binary_radix_tree) - len(packed_prefixes):,d} bytes',
         f'  Total binary size: {len(raw_db):,d} bytes',
         '',
         f'  Bytes per codepoint: {len(raw_db) / names.n_codepoints():.4f}',
