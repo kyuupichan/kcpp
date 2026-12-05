@@ -91,6 +91,6 @@ def all_cases():
         yield encode_4(cp), (-1, 4)
 
 
-@pytest.mark.parametrize("raw, answer", all_cases())
+@pytest.mark.parametrize("raw, answer", list(all_cases()))
 def test_utf8(raw, answer):
     assert utf8_cp(raw, 0) == answer

@@ -32,7 +32,7 @@ def debug_text(text):
     return [f'{ord(c):04X}' for c in text]
 
 
-@pytest.mark.parametrize("testcase", nf_testcases())
+@pytest.mark.parametrize("testcase", list(nf_testcases()))
 def test_decompositions(testcase):
     source = testcase[0]
     source, NFC, NFD, NFKC, NFKD = testcase
