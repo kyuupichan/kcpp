@@ -27,6 +27,7 @@ def nf_testcases(start=0, end=100_000):
                                 for field in line.split(';')[:5])
                 count += 1
 
+
 def debug_text(text):
     return [f'{ord(c):04X}' for c in text]
 

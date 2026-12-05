@@ -237,8 +237,6 @@ class UnicodeDirectory:
         ucn_ranges = {}
 
         hex_04_prefixes = defaultdict(list)
-        dec_03_prefixes = defaultdict(list)
-        range_lines = []
         skip_blocks = ('Surrogate', 'Private Use')
 
         for line in self.unicode_data_lines():
@@ -453,7 +451,7 @@ class UnicodeDirectory:
         ranges = cps_to_ranges(cps)
         yield f'{var_name}_ranges = ('
         for ranges_chunk in chunks(ranges, 4):
-            yield ('    ' + ', '.join(f'(0x{r[0]:04x}, 0x{r[1]:04x})'
+            yield ('    ' + ', '.join(f'(0x{r.first:04x}, 0x{r.last:04x})'
                                       for r in ranges_chunk) + ',')
         yield ')'
 
@@ -478,7 +476,7 @@ class UnicodeDirectory:
             self.print_ranges(prop, self.property_cps(prop))
         self.print_ranges('is_printable', self.printable_cps())
         self.print_ranges('width_0', self.width_0_cps())
-        self.print_ranges('width_2', self.width_2_cps())
+        self.print_ranges('width_2', self.width_2_cps(), new_line=False)
 
     def print_binary_string(self, comment_lines, var_name, raw):
         self.print_header(comment_lines)

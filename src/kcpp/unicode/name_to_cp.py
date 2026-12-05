@@ -4,7 +4,7 @@
 #
 
 from dataclasses import dataclass
-from enum import IntEnum, auto
+from enum import IntEnum
 from functools import partial
 from io import BytesIO
 from struct import Struct
