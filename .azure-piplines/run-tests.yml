@@ -23,9 +23,8 @@ jobs:
   - task: PublishTestResults@2
     condition: succeededOrFailed()
     inputs:
-      testResultsFiles: 'junit/test-*.xml'
       testRunTitle: 'Publish test results for Python ${{ parameters.pythonVersion }}'
-  - task: PublishCodeCoverageResults@1
+  - task: PublishCodeCoverageResults@2
     inputs:
       codeCoverageTool: cobertura
       summaryFileLocation: src/coverage.xml
