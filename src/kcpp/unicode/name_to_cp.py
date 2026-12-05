@@ -92,6 +92,9 @@ class UCN_Range:
     def count(self):
         return self.last - self.first + 1
 
+    def __contains__(self, cp):
+        return self.first <= cp <= self.last
+
     @classmethod
     def read(cls, read, kind):
         '''Read an encoded range.'''
@@ -126,7 +129,7 @@ class UCN_Ranges:
     ranges: list[UCN_Range]
 
     def __contains__(self, cp):
-        return any(r.first <= cp <= r.last for r in self.ranges)
+        return any(cp in r for r in self.ranges)
 
     def count(self):
         return sum(r.count() for r in self.ranges)
@@ -141,17 +144,31 @@ class UCN_Ranges:
             # Require upper case hex
             if suffix == f'{cp:04X}' and cp in self:
                 return cp
+            return -1
         elif self.kind == UCN_RangesKind.CP_HANGUL_SYLLABLE:
             return hangul_syllable_to_cp(suffix)
+
+        # Decimal suffixes
+        try:
+            value = int(suffix)
+        except ValueError:
+            return -1
+        if self.kind == UCN_RangesKind.CP_03D_SUFFIX:
+            formatted_suffix = f'{value:03d}'
         else:
-            assert self.kind == UCN_RangesKind.CP_03D_SUFFIX
-            try:
-                dec = int(suffix)
-                cp = dec - 1 + self.ranges[0][0]
-            except ValueError:
-                return -1
-            if suffix == f'{dec:03d}' and cp in self:
-                return cp
+            assert self.kind == UCN_RangesKind.CP_D_SUFFIX
+            formatted_suffix = f'{value:d}'
+        if suffix == formatted_suffix:
+            return self.suffix_value_to_cp(value)
+        return -1
+
+    def suffix_value_to_cp(self, value):
+        '''Find a range for which the suffix value is valid, and return the code point.'''
+        for r in self.ranges:
+            offset = value - r.suffix_start
+            if 0 <= offset < r.count():
+                return offset + r.first
+        # Suffix value not valid
         return -1
 
     @classmethod
