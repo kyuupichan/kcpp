@@ -16,7 +16,7 @@ jobs:
   - template: prepare-env.yml
   - script: |
       cd src
-      coverage run -m pytest --junitxml=junit/test-results.xml kcpp && coverage xml
+      python -m pytest --junitxml=junit/test-results.xml --cov=. --cov-report=xml
     displayName: 'Test with pytest'
   - bash: flake8
     displayName: flake8
