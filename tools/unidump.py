@@ -33,7 +33,6 @@ STANDARD_UCN_RANGES = {
     'Jurchen Character': ('JURCHEN CHARACTER-', UCN_RangesKind.CP_04X_SUFFIX),
     'Seal Character': ('SMALL SEAL CHARACTER-', UCN_RangesKind.CP_04X_SUFFIX),
 }
-DEC_03_REGEX = re.compile('-[0-9]{3}')
 
 
 def chunks(items, size):
@@ -152,6 +151,75 @@ class UnicodeDirectory:
                 add_range(cps, line[0])
         return cps
 
+    def find_decimal_ranges(self, names):
+        suffix_regex = re.compile(r"\d+$")
+
+        # prefix -> (suffix, cp) pairs
+        candidates = defaultdict(list)
+
+        # Find all candidates
+        for name, cp in names.items():
+            m = re.search(suffix_regex, name)
+            if not m:
+                continue
+            dec_suffix = m.group()
+            prefix = name[:-len(dec_suffix)]
+            candidates[prefix].append((dec_suffix, cp))
+
+        # Now retain valid ones:
+        # 1) the prefix must not be a character name itself
+        # 2) all suffixes must be '03d' or 'd' suffixes
+        # 3) require a minimum number of character names using this prefix
+
+        valid = []
+        for prefix, pairs in candidates.items():
+            # Too few names?
+            if len(pairs) < 5:
+                continue
+            if prefix in names:
+                logging.info(f'Rejected candidate decimal prefix {prefix} as it is a '
+                             'character name itself')
+            elif all(suffix == f'{int(suffix):03d}' for suffix, cp in pairs):
+                logging.info(f'Valid 03d prefix {prefix} has {len(pairs):,d} entries')
+                valid.append((prefix, UCN_RangesKind.CP_03D_SUFFIX))
+            elif all(suffix == f'{int(suffix):02d}' for suffix, cp in pairs):
+                logging.info(f'Valid 02d prefix {prefix} has {len(pairs):,d} entries')
+                valid.append((prefix, UCN_RangesKind.CP_02D_SUFFIX))
+            elif all(suffix == f'{int(suffix):d}' for suffix, cp in pairs):
+                logging.info(f'Valid d prefix {prefix} has {len(pairs):,d} entries')
+                valid.append((prefix, UCN_RangesKind.CP_D_SUFFIX))
+            else:
+                logging.info(f'Rejected candidate decimal prefix {prefix} as it has no '
+                             'common encoding format')
+
+            #     value = int(suffix)
+            #             if (prefix == dec_prefix and value == dec_first_value + dec_count
+            #                     and len(suffix) == dec_len):
+            #                 dec_count += 1
+            #                 dec_names.append(name)
+            #             elif not dec_count:
+            #                 dec_prefix, dec_count, dec_first_cp, dec_first_value, dec_len = (
+            #                     prefix, 1, cp, value, len(suffix),
+            #                 )
+
+            # if not dec_found and dec_count:
+            #     # Best compression by trial and error
+            #     if dec_count >= 7 and dec_len >= 2:
+            #             dec_03_prefixes[dec_prefix].extend(
+            #                 range(dec_first_cp, dec_first_cp + dec_count))
+            #             for name in dec_names:
+            #                 del names[name]
+            #     dec_names.clear()
+            #     dec_count = 0
+
+        return names, {}
+
+        # # Create decimal ranges we discover (hard-coded for now)
+        # for prefix, cp_values in dec_prefixes.items():
+        #     logging.info(f'Creating a range for discovered dec prefix "{prefix}"')
+        #     ranges = cps_to_ranges(cp_values)
+        #     ucn_ranges[prefix] = UCN_Ranges(UCN_RangesKind.CP_03D_SUFFIX, ranges)
+
     def unicode_names(self):
         names = {}
         ucn_ranges = {}
@@ -168,44 +236,40 @@ class UnicodeDirectory:
             # Line[0] is an integer, or a [first, last] range designation
             cp = line[0]
             if isinstance(cp, int):
+                # Separate out the hex04 prefixes immediately
                 cp_hex = f'{cp:04X}'
                 if name.endswith(cp_hex):
                     hex_04_prefixes[name[:-len(cp_hex)]].append(cp)
-                # elif any(name.startswith(p) for p in dec_03_prefixes):
-                #     dec_03_prefixes[name[:-3]].append(cp)
                 else:
                     names[name] = cp
             elif any(word in name for word in skip_blocks):
                 pass
             else:
-                range_lines.append(line)
+                # Add this range to its UCN_Ranges object
+                range_name = line[1]
+                for range_prefix, (name_prefix, range_kind) in STANDARD_UCN_RANGES.items():
+                    if range_name.startswith(range_prefix):
+                        if name_prefix not in ucn_ranges:
+                            ucn_ranges[name_prefix] = UCN_Ranges(range_kind, [])
+                        first, last = line[0]
+                        ucn_ranges[name_prefix].ranges.append(UCN_Range(first, last, 0))
+                        length = last - first + 1
+                        logging.info(f'Mapping range "{range_name}" of length {length:,d} '
+                                     f'to mame prefix "{name_prefix}"')
+                        break
+                else:
+                    logging.error(f'Error: range "{range_name}" not mapped to a '
+                                  'character name prefix')
 
-        # Make UCN ranges for all remaining angled ranges, and all hex_04 prefixes
-        for line in range_lines:
-            range_name = line[1]
-            for range_prefix, (name_prefix, range_kind) in STANDARD_UCN_RANGES.items():
-                if range_name.startswith(range_prefix):
-                    if name_prefix not in ucn_ranges:
-                        ucn_ranges[name_prefix] = UCN_Ranges(range_kind, [])
-                    first, last = line[0]
-                    ucn_ranges[name_prefix].ranges.append(UCN_Range(first, last, 0))
-                    length = last - first + 1
-                    logging.info(f'Mapping range "{range_name}" of length {length:,d} '
-                                 f'to mame prefix "{name_prefix}"')
-                    break
-            else:
-                logging.error(f'Error: range "{range_name}" not mapped to a character name prefix')
-
-        # Create hex ranges we discover
+        # Make a UCN_Ranges object for hex ranges we discover
         for prefix, cp_values in hex_04_prefixes.items():
             logging.info(f'Creating a range for discovered hex prefix "{prefix}"')
             ucn_ranges[prefix] = UCN_Ranges(UCN_RangesKind.CP_04X_SUFFIX,
                                             cps_to_ranges(cp_values))
 
-        # Create decimal ranges we discover (hard-coded for now)
-        for prefix, cp_values in dec_03_prefixes.items():
-            ranges = cps_to_ranges(cp_values)
-            ucn_ranges[prefix] = UCN_Ranges(UCN_RangesKind.CP_03D_SUFFIX, ranges)
+        # Dicover decimal ranges and create UCN_Ranges objects for them
+        names, dec_ranges = self.find_decimal_ranges(names)
+        ucn_ranges.update(dec_ranges)
 
         aliases = self.name_aliases({'control', 'alternate', 'correction'})
 

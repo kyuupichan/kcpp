@@ -4,7 +4,7 @@
 #
 
 from dataclasses import dataclass
-from enum import IntEnum
+from enum import IntEnum, auto
 from functools import partial
 from io import BytesIO
 from struct import Struct
@@ -30,8 +30,9 @@ HANGUL_TAILS = ['', 'G', 'GG', 'GS', 'N', 'NJ', 'NH', 'D', 'L', 'LG', 'LM', 'LB'
 class UCN_RangesKind(IntEnum):
     CP_HANGUL_SYLLABLE = 0
     CP_04X_SUFFIX = 1
-    CP_03D_SUFFIX = 2
-    CP_D_SUFFIX = 3
+    CP_D_SUFFIX = 2
+    CP_02D_SUFFIX = 3
+    CP_03D_SUFFIX = 4
 
     def is_decimal(self):
         return self.value >= 2
@@ -155,6 +156,8 @@ class UCN_Ranges:
             return -1
         if self.kind == UCN_RangesKind.CP_03D_SUFFIX:
             formatted_suffix = f'{value:03d}'
+        elif self.kind == UCN_RangesKind.CP_02D_SUFFIX:
+            formatted_suffix = f'{value:02d}'
         else:
             assert self.kind == UCN_RangesKind.CP_D_SUFFIX
             formatted_suffix = f'{value:d}'
