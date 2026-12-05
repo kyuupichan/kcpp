@@ -392,8 +392,12 @@ class UnicodeCharacterNames:
 
             remaining = remaining[len(prefix):]
             if FIRST_SPECIAL <= cp <= LAST_SPECIAL:
-                return self.special_encoding(cp, remaining)
-            if not remaining:
+                cp = self.special_encoding(cp, remaining)
+                if cp != -1:
+                    return cp
+                # Special nodes can now have children
+                pass
+            elif not remaining:
                 return cp
             if children_start is None:
                 return -1

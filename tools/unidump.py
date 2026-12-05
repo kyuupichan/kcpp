@@ -65,6 +65,31 @@ def cps_to_ranges(values):
     return result
 
 
+def form_decimal_ranges(triples):
+    # (cp, name, suffix) triples
+    triples = sorted(triples)
+    triples.append((-1, None, None))
+
+    result = []
+    cursor = 0
+    while True:
+        cp, name, suffix = triples[cursor]
+        if cp == -1:
+            break
+        names = [name]
+        suffix_start = int(suffix)
+        for size in range(1, len(triples) - cursor):
+            next_cp, next_name, next_suffix = triples[cursor + size]
+            if next_cp == cp + size and int(next_suffix) == suffix_start + size:
+                names.append(next_name)
+            else:
+                result.append((UCN_Range(cp, cp + size - 1, suffix_start), names))
+                cursor += size
+                break
+
+    return result
+
+
 def add_range(cps, r):
     if isinstance(r, int):
         cps.add(r)
@@ -164,61 +189,48 @@ class UnicodeDirectory:
                 continue
             dec_suffix = m.group()
             prefix = name[:-len(dec_suffix)]
-            candidates[prefix].append((dec_suffix, cp))
+            candidates[prefix].append((cp, name, dec_suffix))
 
-        # Now retain valid ones:
+        # Now retain winning ones:
         # 1) the prefix must not be a character name itself
-        # 2) all suffixes must be '03d' or 'd' suffixes
-        # 3) require a minimum number of character names using this prefix
+        # 2) require a minimum number of character names using this prefix
 
-        valid = []
-        for prefix, pairs in candidates.items():
-            # Too few names?
-            if len(pairs) < 5:
-                continue
+        formats = [
+            (UCN_RangesKind.CP_03D_SUFFIX, '03d'),
+            (UCN_RangesKind.CP_02D_SUFFIX, '02d'),
+            (UCN_RangesKind.CP_D_SUFFIX, 'd'),
+        ]
+
+        winners = {}
+        for prefix, triples in candidates.items():
             if prefix in names:
-                logging.info(f'Rejected candidate decimal prefix {prefix} as it is a '
-                             'character name itself')
-            elif all(suffix == f'{int(suffix):03d}' for suffix, cp in pairs):
-                logging.info(f'Valid 03d prefix {prefix} has {len(pairs):,d} entries')
-                valid.append((prefix, UCN_RangesKind.CP_03D_SUFFIX))
-            elif all(suffix == f'{int(suffix):02d}' for suffix, cp in pairs):
-                logging.info(f'Valid 02d prefix {prefix} has {len(pairs):,d} entries')
-                valid.append((prefix, UCN_RangesKind.CP_02D_SUFFIX))
-            elif all(suffix == f'{int(suffix):d}' for suffix, cp in pairs):
-                logging.info(f'Valid d prefix {prefix} has {len(pairs):,d} entries')
-                valid.append((prefix, UCN_RangesKind.CP_D_SUFFIX))
+                logging.debug(f'Rejected candidate decimal prefix {prefix} as it is a '
+                              'character name itself')
             else:
-                logging.info(f'Rejected candidate decimal prefix {prefix} as it has no '
-                             'common encoding format')
+                # Choose the best format
+                matches = []
+                for kind, fmt in formats:
+                    valid_triples = [(cp, name, suffix) for cp, name, suffix in triples
+                                     if format(int(suffix), fmt) == suffix]
+                    ranges = form_decimal_ranges(valid_triples)
+                    # Diminishing returns suggests ranges of length at least 4
+                    ranges = [(r, names) for r, names in ranges if r.count() >= 4]
+                    score = sum(r.count() for r, names in ranges)
+                    matches.append((score, kind, ranges))
+                matches = sorted(matches, reverse=True)
+                score, kind, ranges = matches[0]
+                if score:
+                    for r, range_names in ranges:
+                        for name in range_names:
+                            del names[name]
+                    winners[prefix] = UCN_Ranges(kind, [r for r, _ in ranges])
+                    logging.info(f'Found dec prefix {prefix} with {score:,d} codepoints '
+                                 f'across {len(ranges)} ranges, type {kind.name}')
+                else:
+                    pass
+                    # logging.info(f'Dropped inadequate dec prefix {prefix}')
 
-            #     value = int(suffix)
-            #             if (prefix == dec_prefix and value == dec_first_value + dec_count
-            #                     and len(suffix) == dec_len):
-            #                 dec_count += 1
-            #                 dec_names.append(name)
-            #             elif not dec_count:
-            #                 dec_prefix, dec_count, dec_first_cp, dec_first_value, dec_len = (
-            #                     prefix, 1, cp, value, len(suffix),
-            #                 )
-
-            # if not dec_found and dec_count:
-            #     # Best compression by trial and error
-            #     if dec_count >= 7 and dec_len >= 2:
-            #             dec_03_prefixes[dec_prefix].extend(
-            #                 range(dec_first_cp, dec_first_cp + dec_count))
-            #             for name in dec_names:
-            #                 del names[name]
-            #     dec_names.clear()
-            #     dec_count = 0
-
-        return names, {}
-
-        # # Create decimal ranges we discover (hard-coded for now)
-        # for prefix, cp_values in dec_prefixes.items():
-        #     logging.info(f'Creating a range for discovered dec prefix "{prefix}"')
-        #     ranges = cps_to_ranges(cp_values)
-        #     ucn_ranges[prefix] = UCN_Ranges(UCN_RangesKind.CP_03D_SUFFIX, ranges)
+        return names, winners
 
     def unicode_names(self):
         names = {}
@@ -818,10 +830,11 @@ def print_name_db(ucd):
     tree.add_names(names.aliases)
 
     # Add special prefixes
-    assert len(names.ranges) < LAST_SPECIAL - FIRST_SPECIAL + 1
     for encoding, prefix in enumerate(names.ranges, start=FIRST_SPECIAL):
         tree.add_name(prefix, encoding)
         logging.info(f'Special prefix {encoding:X}: {prefix}')
+
+    assert len(names.ranges) < LAST_SPECIAL - FIRST_SPECIAL + 1
 
     # Process the tree
     prefixes_long, string_offsets = encode_strings(tree.unique_strings())
