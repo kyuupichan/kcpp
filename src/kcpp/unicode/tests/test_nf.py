@@ -15,7 +15,7 @@ def read_file(filename):
 
 def nf_testcases(start=0, end=100_000):
     count = 0
-    with open(os.path.join(files_dir, 'NormalizationTest.txt'), 'r') as f:
+    with open(os.path.join(files_dir, 'NormalizationTest.txt'), 'r', encoding='utf-8') as f:
         for line in f.readlines():
             c = line.find('#')
             if c != -1:
